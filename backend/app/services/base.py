@@ -6,6 +6,29 @@ from typing import Any
 from app.store import store
 
 
+def remark_text(payload: Any) -> str:
+    """读取通用动作载荷里的备注文本（ActionPayload.remark）。"""
+    remark = getattr(payload, "remark", None) if payload is not None else None
+    return str(remark or "").strip()
+
+
+def parse_remark_body(payload: Any) -> dict[str, Any]:
+    """把 remark 解析成参数字典：JSON 对象直接解析，否则按纯文本放在 remark 键。"""
+    raw = remark_text(payload)
+    if not raw:
+        return {}
+    if raw.startswith("{"):
+        import json
+
+        try:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                return data
+        except (ValueError, TypeError):
+            pass
+    return {"remark": raw}
+
+
 class BaseModuleService:
     MODULE = ""
     ENTITY = ""
@@ -64,11 +87,13 @@ class BaseModuleService:
         rows.append(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(self, entry_id: int, action: str, payload: Any = None) -> tuple[dict[str, Any] | None, str]:
         with store.edit(self.MODULE):
-            return self._run_action(entry_id, action)
+            return self._run_action(entry_id, action, payload)
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def _run_action(
+        self, entry_id: int, action: str, payload: Any = None
+    ) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
